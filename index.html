@@ -1,0 +1,1785 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Binary Search Benchmark - Amazon Delivery Dataset</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Chart.js untuk Grafik Performa & Skalabilitas -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <!-- Google Fonts: Inter & JetBrains Mono -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                        mono: ['JetBrains Mono', 'monospace'],
+                    },
+                    colors: {
+                        amazon: {
+                            dark: '#131921',
+                            light: '#232F3E',
+                            orange: '#FF9900',
+                            hover: '#E68A00',
+                            blue: '#007185'
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        /* Custom Scrollbar untuk tabel dan kode */
+        ::-webkit-scrollbar {
+            width: 8px;
+            height: 8px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #f1f5f9;
+            border-radius: 4px;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #cbd5e1;
+            border-radius: 4px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #94a3b8;
+        }
+        .fade-in {
+            animation: fadeIn 0.3s ease-in-out;
+        }
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(6px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+    </style>
+</head>
+<body class="bg-slate-50 text-slate-800 antialiased selection:bg-amber-200 selection:text-slate-900">
+
+    <!-- Navbar Header -->
+    <header class="bg-amazon-dark text-white sticky top-0 z-40 shadow-md border-b border-slate-700">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3.5 flex flex-col sm:flex-row items-center justify-between gap-3">
+            <div class="flex items-center gap-3">
+                <div class="bg-amazon-orange text-amazon-dark p-2 rounded-xl shadow-sm">
+                    <i data-lucide="package-search" class="w-6 h-6 stroke-[2.5]"></i>
+                </div>
+                <div>
+                    <div class="flex items-center gap-2">
+                        <h1 class="text-lg sm:text-xl font-bold tracking-tight">Amazon Logistics <span class="text-amazon-orange">Binary Search</span></h1>
+                        <span class="hidden md:inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-slate-800 text-amber-400 border border-slate-700">O(log n) Benchmark</span>
+                    </div>
+                    <p class="text-xs text-slate-300">Implementasi Pencarian Iteratif & Rekursif pada Dataset Pengiriman Paket</p>
+                </div>
+            </div>
+
+            <div class="flex items-center gap-2 text-xs">
+                <a href="https://www.kaggle.com/datasets/sujalsuthar/amazon-delivery-dataset" target="_blank" rel="noopener noreferrer" 
+                   class="flex items-center gap-1.5 bg-amazon-light hover:bg-slate-700 text-slate-200 px-3 py-2 rounded-lg border border-slate-600 transition">
+                    <i data-lucide="database" class="w-3.5 h-3.5 text-amazon-orange"></i>
+                    <span>Skema Kaggle Dataset</span>
+                    <i data-lucide="external-link" class="w-3 h-3 opacity-75"></i>
+                </a>
+                <button onclick="toggleCodeModal()" class="flex items-center gap-1.5 bg-amazon-orange hover:bg-amazon-hover text-amazon-dark font-semibold px-3 py-2 rounded-lg transition shadow-sm">
+                    <i data-lucide="code-2" class="w-4 h-4"></i>
+                    <span>Lihat Kode Python & JS</span>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- Main Container -->
+    <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
+
+        <!-- Toast / Notification Banner -->
+        <div id="toastBanner" class="hidden fixed bottom-5 right-5 z-50 max-w-md bg-slate-900 text-white px-4 py-3 rounded-xl shadow-xl border border-slate-700 flex items-center gap-3 fade-in">
+            <i id="toastIcon" data-lucide="check-circle-2" class="w-5 h-5 text-emerald-400 shrink-0"></i>
+            <div class="text-sm" id="toastMessage">Notifikasi sistem</div>
+        </div>
+
+        <!-- Section 1: Kontrol Dataset & Konfigurasi Pencarian -->
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+            
+            <!-- Panel Kiri: Sumber Data (Generator Kaggle / Upload CSV) -->
+            <div class="lg:col-span-5 bg-white rounded-2xl shadow-sm border border-slate-200 p-5 flex flex-col justify-between">
+                <div>
+                    <div class="flex items-center justify-between mb-4">
+                        <div class="flex items-center gap-2">
+                            <span class="w-7 h-7 rounded-lg bg-amber-100 text-amber-700 flex items-center justify-center font-bold text-sm">1</span>
+                            <h2 class="font-bold text-slate-800 text-base">Input Size & Sumber Dataset</h2>
+                        </div>
+                        <span id="datasetSourceBadge" class="text-xs font-medium px-2.5 py-1 rounded-full bg-blue-50 text-blue-700 border border-blue-200">
+                            Input Size: 10.000
+                        </span>
+                    </div>
+
+                    <p class="text-xs text-slate-500 mb-4 leading-relaxed">
+                        Pilih ukuran input (<code class="bg-slate-100 px-1 py-0.5 rounded text-slate-700">N</code>) secara berurutan atau ketik jumlah bebas sesuai skema <code class="bg-slate-100 px-1 py-0.5 rounded text-slate-700">amazon_delivery.csv</code>, atau unggah CSV asli.
+                    </p>
+
+                    <!-- Preset Ukuran Dataset -->
+                    <div class="mb-4">
+                        <div class="flex items-center justify-between mb-2">
+                            <label class="block text-xs font-semibold text-slate-700">Tentukan Input Size (Jumlah Data Paket):</label>
+                            <span class="text-[10px] font-mono text-slate-600 bg-slate-100 px-2 py-0.5 rounded border border-slate-200">Skala: 10² s/d 10⁵</span>
+                        </div>
+                        <div class="grid grid-cols-4 gap-2 mb-2.5">
+                            <button onclick="generateDataset(100)" id="btn-size-100" class="size-btn py-2 px-2 text-xs font-semibold rounded-xl border border-slate-200 hover:border-amber-500 hover:bg-amber-50 transition">100</button>
+                            <button onclick="generateDataset(1000)" id="btn-size-1000" class="size-btn py-2 px-2 text-xs font-semibold rounded-xl border border-slate-200 hover:border-amber-500 hover:bg-amber-50 transition">1.000</button>
+                            <button onclick="generateDataset(10000)" id="btn-size-10000" class="size-btn py-2 px-2 text-xs font-semibold rounded-xl border-2 border-amber-500 bg-amber-50 text-amber-900 transition">10.000</button>
+                            <button onclick="generateDataset(100000)" id="btn-size-100000" class="size-btn py-2 px-2 text-xs font-semibold rounded-xl border border-slate-200 hover:border-amber-500 hover:bg-amber-50 transition">100.000</button>
+                        </div>
+                        <div class="flex gap-2">
+                            <input type="number" id="customSizeInput" min="10" max="200000" value="10000" placeholder="Ketik input size bebas (mis. 500, 25000)..." 
+                                onkeydown="if(event.key==='Enter') applyCustomDatasetSize()"
+                                class="flex-1 px-3 py-1.5 text-xs font-mono border border-slate-300 rounded-xl focus:ring-2 focus:ring-amazon-orange focus:border-amazon-orange outline-none">
+                            <button onclick="applyCustomDatasetSize()" class="px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-white text-xs font-semibold rounded-xl transition shrink-0">
+                                Terapkan N
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Upload CSV Asli dari Kaggle -->
+                    <div class="border-t border-slate-100 pt-4">
+                        <label class="block text-xs font-semibold text-slate-700 mb-2">Atau Unggah File CSV Kaggle (<span class="font-mono text-[11px]">amazon_delivery.csv</span>):</label>
+                        <label class="flex items-center justify-center gap-2 w-full py-2.5 px-4 border-2 border-dashed border-slate-300 hover:border-amazon-orange rounded-xl cursor-pointer bg-slate-50 hover:bg-amber-50/40 transition">
+                            <i data-lucide="upload-cloud" class="w-4 h-4 text-slate-500"></i>
+                            <span class="text-xs font-medium text-slate-600" id="csvFileName">Pilih file CSV dari komputer Anda...</span>
+                            <input type="file" id="csvFileInput" accept=".csv" class="hidden" onchange="handleCSVUpload(event)">
+                        </label>
+                    </div>
+                </div>
+
+                <!-- Ringkasan Status Dataset -->
+                <div class="mt-4 pt-3 border-t border-slate-100 grid grid-cols-3 gap-2 text-center bg-slate-50 p-2.5 rounded-xl">
+                    <div>
+                        <span class="block text-[11px] text-slate-500">Input Size (N)</span>
+                        <span id="statTotalRecords" class="font-bold text-sm text-slate-800">10.000</span>
+                    </div>
+                    <div class="border-x border-slate-200">
+                        <span class="block text-[11px] text-slate-500">Waktu Sorting</span>
+                        <span id="statSortTime" class="font-bold text-sm text-emerald-600">0.00 ms</span>
+                    </div>
+                    <div>
+                        <span class="block text-[11px] text-slate-500">Status Urut</span>
+                        <span class="inline-flex items-center gap-1 font-bold text-xs text-emerald-700">
+                            <i data-lucide="check-circle" class="w-3.5 h-3.5"></i> Terurut
+                        </span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Panel Kanan: Parameter Pencarian Binary Search -->
+            <div class="lg:col-span-7 bg-white rounded-2xl shadow-sm border border-slate-200 p-5 flex flex-col justify-between">
+                <div>
+                    <div class="flex items-center justify-between mb-4">
+                        <div class="flex items-center gap-2">
+                            <span class="w-7 h-7 rounded-lg bg-amber-100 text-amber-700 flex items-center justify-center font-bold text-sm">2</span>
+                            <h2 class="font-bold text-slate-800 text-base">Konfigurasi Metode & Eksekusi Binary Search</h2>
+                        </div>
+                        <span class="text-xs text-slate-500 flex items-center gap-1">
+                            <i data-lucide="zap" class="w-3.5 h-3.5 text-amber-500"></i> Batch Uji: 10.000x Iterasi Presisi
+                        </span>
+                    </div>
+
+                    <!-- Pilih Metode Algoritma: Iteratif, Rekursif, atau Keduanya -->
+                    <div class="mb-4">
+                        <label class="block text-xs font-semibold text-slate-700 mb-2">Pilih Metode Algoritma Binary Search:</label>
+                        <div class="grid grid-cols-3 gap-2.5">
+                            <button onclick="setAlgorithmMode('iterative')" id="mode-iterative"
+                                class="mode-btn flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl border border-slate-200 hover:border-blue-400 bg-white text-slate-700 text-xs font-semibold transition">
+                                <i data-lucide="repeat" class="w-3.5 h-3.5 text-blue-600"></i>
+                                <span>Iteratif</span>
+                            </button>
+                            <button onclick="setAlgorithmMode('recursive')" id="mode-recursive"
+                                class="mode-btn flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl border border-slate-200 hover:border-amber-400 bg-white text-slate-700 text-xs font-semibold transition">
+                                <i data-lucide="layers" class="w-3.5 h-3.5 text-amber-600"></i>
+                                <span>Rekursif</span>
+                            </button>
+                            <button onclick="setAlgorithmMode('both')" id="mode-both"
+                                class="mode-btn flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl border-2 border-amazon-orange bg-amber-50 text-amber-950 text-xs font-bold transition">
+                                <i data-lucide="git-compare" class="w-3.5 h-3.5 text-amber-700"></i>
+                                <span>Keduanya (Bandingkan)</span>
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Pilih Kriteria Pengurutan & Pencarian -->
+                    <div class="mb-4">
+                        <label class="block text-xs font-semibold text-slate-700 mb-2">Urutkan & Cari Berdasarkan Atribut:</label>
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                            <button onclick="setSearchCriteria('Delivery_Time')" id="crit-Delivery_Time" 
+                                class="crit-btn flex items-center gap-3 p-3 rounded-xl border-2 border-amazon-orange bg-amber-50/70 text-left transition">
+                                <div class="p-2 rounded-lg bg-amazon-orange text-amazon-dark">
+                                    <i data-lucide="clock" class="w-5 h-5"></i>
+                                </div>
+                                <div>
+                                    <div class="text-xs font-bold text-slate-900">Waktu Pengiriman</div>
+                                    <div class="text-[11px] text-slate-600">Kolom <code class="font-mono">Delivery_Time</code> (Menit)</div>
+                                </div>
+                            </button>
+
+                            <button onclick="setSearchCriteria('Distance_km')" id="crit-Distance_km" 
+                                class="crit-btn flex items-center gap-3 p-3 rounded-xl border border-slate-200 hover:border-slate-300 bg-white text-left transition">
+                                <div class="p-2 rounded-lg bg-slate-100 text-slate-700">
+                                    <i data-lucide="map-pin" class="w-5 h-5"></i>
+                                </div>
+                                <div>
+                                    <div class="text-xs font-bold text-slate-900">Jarak Tempuh (Haversine)</div>
+                                    <div class="text-[11px] text-slate-600">Hitung Koordinat Toko → Tujuan (km)</div>
+                                </div>
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Input Target Nilai -->
+                    <div class="mb-4">
+                        <div class="flex items-center justify-between mb-1.5">
+                            <label for="targetInput" class="text-xs font-semibold text-slate-700" id="targetInputLabel">
+                                Nilai Target Waktu Pengiriman (Menit):
+                            </label>
+                            <span id="rangeHint" class="text-[11px] text-slate-500 font-mono">Rentang data: 10 - 270 menit</span>
+                        </div>
+                        <div class="flex flex-col sm:flex-row gap-2">
+                            <div class="relative flex-1">
+                                <input type="number" step="any" id="targetInput" placeholder="Masukkan angka target..." 
+                                    onkeydown="if(event.key==='Enter') executeSearchAndBenchmark()"
+                                    class="w-full pl-3.5 pr-16 py-2.5 text-sm font-mono font-semibold border border-slate-300 rounded-xl focus:ring-2 focus:ring-amazon-orange focus:border-amazon-orange outline-none transition">
+                                <span id="unitBadge" class="absolute right-3 top-1/2 -translate-y-1/2 text-xs font-semibold text-slate-400">menit</span>
+                            </div>
+                            <button onclick="pickRandomTarget()" type="button" 
+                                class="px-3.5 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold rounded-xl flex items-center justify-center gap-1.5 transition shrink-0"
+                                title="Ambil nilai acak yang pasti ada di dalam dataset">
+                                <i data-lucide="shuffle" class="w-3.5 h-3.5"></i>
+                                <span>Target Acak (Ada)</span>
+                            </button>
+                            <button onclick="pickMissingTarget()" type="button" 
+                                class="px-3.5 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold rounded-xl flex items-center justify-center gap-1.5 transition shrink-0"
+                                title="Uji kasus terburuk (Worst Case) saat data tidak ditemukan">
+                                <i data-lucide="search-x" class="w-3.5 h-3.5"></i>
+                                <span>Uji Tidak Ada</span>
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Tombol Eksekusi Utama -->
+                <button onclick="executeSearchAndBenchmark()" id="btnExecuteMain"
+                    class="w-full py-3 px-5 bg-amazon-dark hover:bg-amazon-light text-white font-bold text-sm rounded-xl shadow-md hover:shadow-lg flex items-center justify-center gap-2 transition cursor-pointer">
+                    <i data-lucide="play" class="w-4 h-4 text-amazon-orange fill-amazon-orange"></i>
+                    <span id="btnExecuteMainText">Jalankan Binary Search (Iteratif vs. Rekursif) & Hitung Running Time</span>
+                </button>
+            </div>
+        </div>
+
+        <!-- Section 1.5: Alur Kerja Sistem & Algoritma Binary Search (Interaktif) -->
+        <section class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5 space-y-5">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-100 pb-3">
+                <div class="flex items-center gap-2.5">
+                    <div class="p-2 rounded-xl bg-amber-100 text-amber-800">
+                        <i data-lucide="git-branch" class="w-5 h-5"></i>
+                    </div>
+                    <div>
+                        <h2 class="font-bold text-slate-800 text-sm sm:text-base">Alur Kerja Sistem & Logika Keputusan Binary Search</h2>
+                        <p class="text-xs text-slate-500">Visualisasi tahapan pemrosesan data Amazon Delivery hingga pencarian O(log n) dilakukan</p>
+                    </div>
+                </div>
+                <button onclick="toggleWorkflowSection()" id="btnToggleWorkflow" class="text-xs font-semibold text-slate-600 hover:text-slate-900 bg-slate-100 hover:bg-slate-200 px-3 py-1.5 rounded-lg transition self-start sm:self-auto flex items-center gap-1.5">
+                    <i id="iconToggleWorkflow" data-lucide="chevron-up" class="w-3.5 h-3.5"></i>
+                    <span id="textToggleWorkflow">Sembunyikan Alur</span>
+                </button>
+            </div>
+
+            <div id="workflowContent" class="space-y-5">
+                <!-- Bagian A: 5 Tahap Alur Kerja End-to-End -->
+                <div>
+                    <div class="text-xs font-bold uppercase tracking-wider text-slate-400 mb-3">A. Pipeline Pemrosesan Data & Pencarian</div>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
+                        <!-- Tahap 1 -->
+                        <div class="relative bg-slate-50 border border-slate-200 rounded-xl p-3.5 flex flex-col justify-between">
+                            <div>
+                                <div class="flex items-center justify-between mb-2">
+                                    <span class="text-[11px] font-extrabold px-2 py-0.5 rounded bg-slate-200 text-slate-700">Tahap 1</span>
+                                    <i data-lucide="database" class="w-4 h-4 text-slate-500"></i>
+                                </div>
+                                <h3 class="font-bold text-xs text-slate-900 mb-1">Akuisisi Dataset Kaggle</h3>
+                                <p class="text-[11px] text-slate-600 leading-relaxed">Memuat baris data paket dari generator simulasi atau file CSV <code class="font-mono text-[10px] bg-white px-1 rounded border">amazon_delivery.csv</code>.</p>
+                            </div>
+                            <div class="mt-2.5 pt-2 border-t border-slate-200/70 text-[10px] font-mono text-slate-500" id="wfStep1Stat">N = 10.000 baris</div>
+                        </div>
+
+                        <!-- Tahap 2 -->
+                        <div class="relative bg-slate-50 border border-slate-200 rounded-xl p-3.5 flex flex-col justify-between">
+                            <div>
+                                <div class="flex items-center justify-between mb-2">
+                                    <span class="text-[11px] font-extrabold px-2 py-0.5 rounded bg-blue-100 text-blue-800">Tahap 2</span>
+                                    <i data-lucide="compass" class="w-4 h-4 text-blue-600"></i>
+                                </div>
+                                <h3 class="font-bold text-xs text-slate-900 mb-1">Ekstraksi Fitur & Haversine</h3>
+                                <p class="text-[11px] text-slate-600 leading-relaxed">Menghitung jarak tempuh (<code class="font-mono text-[10px] bg-white px-1 rounded border">Distance_km</code>) dari koordinat toko ke tujuan serta waktu kirim.</p>
+                            </div>
+                            <div class="mt-2.5 pt-2 border-t border-slate-200/70 text-[10px] font-mono text-blue-700" id="wfStep2Stat">Atribut: Delivery_Time</div>
+                        </div>
+
+                        <!-- Tahap 3 -->
+                        <div class="relative bg-slate-50 border border-slate-200 rounded-xl p-3.5 flex flex-col justify-between">
+                            <div>
+                                <div class="flex items-center justify-between mb-2">
+                                    <span class="text-[11px] font-extrabold px-2 py-0.5 rounded bg-emerald-100 text-emerald-800">Tahap 3</span>
+                                    <i data-lucide="arrow-up-narrow-wide" class="w-4 h-4 text-emerald-600"></i>
+                                </div>
+                                <h3 class="font-bold text-xs text-slate-900 mb-1">Pengurutan (Sorting)</h3>
+                                <p class="text-[11px] text-slate-600 leading-relaxed">Syarat wajib Binary Search: array diurutkan menaik (Ascending) dengan kompleksitas <code class="font-mono text-[10px]">O(n log n)</code>.</p>
+                            </div>
+                            <div class="mt-2.5 pt-2 border-t border-slate-200/70 text-[10px] font-mono text-emerald-700" id="wfStep3Stat">Index: 0 s/d 9.999</div>
+                        </div>
+
+                        <!-- Tahap 4 -->
+                        <div class="relative bg-amber-50/70 border border-amber-300 rounded-xl p-3.5 flex flex-col justify-between">
+                            <div>
+                                <div class="flex items-center justify-between mb-2">
+                                    <span class="text-[11px] font-extrabold px-2 py-0.5 rounded bg-amazon-orange text-amazon-dark">Tahap 4</span>
+                                    <i data-lucide="split" class="w-4 h-4 text-amber-700"></i>
+                                </div>
+                                <h3 class="font-bold text-xs text-slate-900 mb-1">Binary Search (2 Metode)</h3>
+                                <p class="text-[11px] text-slate-700 leading-relaxed">Membelah ruang pencarian menjadi dua bagian secara berulang (<code class="font-mono text-[10px]">while</code> iteratif & <code class="font-mono text-[10px]">call stack</code> rekursif).</p>
+                            </div>
+                            <div class="mt-2.5 pt-2 border-t border-amber-200/80 text-[10px] font-mono text-amber-900 font-semibold" id="wfStep4Stat">Mulai mid awal: 4999</div>
+                        </div>
+
+                        <!-- Tahap 5 -->
+                        <div class="relative bg-slate-50 border border-slate-200 rounded-xl p-3.5 flex flex-col justify-between">
+                            <div>
+                                <div class="flex items-center justify-between mb-2">
+                                    <span class="text-[11px] font-extrabold px-2 py-0.5 rounded bg-purple-100 text-purple-800">Tahap 5</span>
+                                    <i data-lucide="bar-chart-3" class="w-4 h-4 text-purple-600"></i>
+                                </div>
+                                <h3 class="font-bold text-xs text-slate-900 mb-1">Benchmark & Hasil</h3>
+                                <p class="text-[11px] text-slate-600 leading-relaxed">Mengukur selisih waktu eksekusi (ms/µs) dan membuka akses penuh seluruh baris data terurut di tabel.</p>
+                            </div>
+                            <div class="mt-2.5 pt-2 border-t border-slate-200/70 text-[10px] font-mono text-purple-700" id="wfStep5Stat">Target ditemukan</div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Bagian B: Diagram Keputusan Dinamis Pointer (low, mid, high) -->
+                <div class="bg-slate-900 text-slate-100 rounded-xl p-4 border border-slate-800">
+                    <div class="flex flex-col md:flex-row md:items-center justify-between gap-2 mb-3">
+                        <div class="flex items-center gap-2">
+                            <span class="w-2 h-2 rounded-full bg-amazon-orange animate-pulse"></span>
+                            <span class="text-xs font-bold text-white">B. Alur Keputusan Pointer Binary Search (Live Sesuai Pencarian Aktif)</span>
+                        </div>
+                        <span id="wfPointerSummary" class="text-[11px] font-mono text-amber-300 bg-slate-800 px-2.5 py-1 rounded-lg border border-slate-700">
+                            mid = low + floor((high - low) / 2)
+                        </span>
+                    </div>
+
+                    <div class="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
+                        <!-- Kondisi 1: Sama Dengan -->
+                        <div id="condEqualBox" class="p-3 rounded-xl border border-slate-700 bg-slate-800/70 transition">
+                            <div class="flex items-center justify-between mb-1">
+                                <span class="font-mono font-bold text-emerald-400">1. arr[mid] == target</span>
+                                <span class="text-[10px] px-1.5 py-0.5 rounded bg-emerald-950 text-emerald-300 font-semibold">Berhenti</span>
+                            </div>
+                            <p class="text-[11px] text-slate-300 leading-relaxed">
+                                Nilai pada titik tengah cocok dengan target. Algoritma mengembalikan indeks <code class="text-emerald-300 font-mono">mid</code> dan selesai.
+                            </p>
+                        </div>
+
+                        <!-- Kondisi 2: Lebih Kecil -->
+                        <div id="condLessBox" class="p-3 rounded-xl border border-slate-700 bg-slate-800/70 transition">
+                            <div class="flex items-center justify-between mb-1">
+                                <span class="font-mono font-bold text-blue-400">2. arr[mid] &lt; target</span>
+                                <span class="text-[10px] px-1.5 py-0.5 rounded bg-blue-950 text-blue-300 font-semibold">Geser Kanan</span>
+                            </div>
+                            <p class="text-[11px] text-slate-300 leading-relaxed">
+                                Target lebih besar daripada nilai tengah. Buang bagian kiri dengan menggeser batas bawah: <code class="text-blue-300 font-mono">low = mid + 1</code>.
+                            </p>
+                        </div>
+
+                        <!-- Kondisi 3: Lebih Besar -->
+                        <div id="condGreaterBox" class="p-3 rounded-xl border border-slate-700 bg-slate-800/70 transition">
+                            <div class="flex items-center justify-between mb-1">
+                                <span class="font-mono font-bold text-amber-400">3. arr[mid] &gt; target</span>
+                                <span class="text-[10px] px-1.5 py-0.5 rounded bg-amber-950 text-amber-300 font-semibold">Geser Kiri</span>
+                            </div>
+                            <p class="text-[11px] text-slate-300 leading-relaxed">
+                                Target lebih kecil daripada nilai tengah. Buang bagian kanan dengan menggeser batas atas: <code class="text-amber-300 font-mono">high = mid - 1</code>.
+                            </p>
+                        </div>
+                    </div>
+
+                    <!-- Catatan Penjelasan Titik Tengah Awal & Akses Tabel Penuh -->
+                    <div id="wfLiveExplanation" class="mt-3 pt-3 border-t border-slate-800 text-[11px] text-slate-300 flex items-start gap-2 leading-relaxed">
+                        <i data-lucide="info" class="w-4 h-4 text-amazon-orange shrink-0 mt-0.5"></i>
+                        <span>
+                            <strong>Cara Membaca Tabel Hasil:</strong> Langkah ke-1 selalu mengecek tepat di tengah array (misalnya indeks <code class="font-mono text-amber-300">4999</code> untuk 10.000 data). Seluruh isi data terurut dari indeks <code class="font-mono text-amber-300">0</code> hingga <code class="font-mono text-amber-300">N-1</code> kini dapat Anda jelajahi sepenuhnya menggunakan kontrol halaman dan fitur <em>Lompat ke Index</em> di tabel bawah.
+                        </span>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- Section 2: Kartu Metrik Hasil Eksekusi -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            <!-- Metrik 1: Status Pencarian -->
+            <div id="cardStatus" class="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm">
+                <div class="flex items-center justify-between mb-2">
+                    <span class="text-xs font-semibold text-slate-500">Status Pencarian</span>
+                    <div id="iconStatusBg" class="p-1.5 rounded-lg bg-emerald-100 text-emerald-700">
+                        <i id="iconStatus" data-lucide="check-circle-2" class="w-4 h-4"></i>
+                    </div>
+                </div>
+                <div id="metricStatus" class="text-lg font-extrabold text-slate-900">Ditemukan</div>
+                <p id="metricIndex" class="text-xs text-slate-500 mt-1 font-mono">Index ke-0 | 0 langkah</p>
+            </div>
+
+            <!-- Metrik 2: Running Time Iteratif -->
+            <div id="cardMetricIterative" class="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm relative overflow-hidden transition">
+                <div class="absolute top-0 left-0 w-1 h-full bg-blue-600"></div>
+                <div class="flex items-center justify-between mb-2">
+                    <span class="text-xs font-semibold text-slate-500">Running Time Iteratif</span>
+                    <span class="text-[10px] font-bold px-2 py-0.5 rounded bg-blue-50 text-blue-700">O(1) Space</span>
+                </div>
+                <div id="metricTimeIterative" class="text-xl font-extrabold text-blue-600 font-mono">0.000 ms</div>
+                <p id="metricSingleIterative" class="text-xs text-slate-500 mt-1">Rata-rata: 0.00 µs / pencarian</p>
+            </div>
+
+            <!-- Metrik 3: Running Time Rekursif -->
+            <div id="cardMetricRecursive" class="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm relative overflow-hidden transition">
+                <div class="absolute top-0 left-0 w-1 h-full bg-amber-500"></div>
+                <div class="flex items-center justify-between mb-2">
+                    <span class="text-xs font-semibold text-slate-500">Running Time Rekursif</span>
+                    <span class="text-[10px] font-bold px-2 py-0.5 rounded bg-amber-50 text-amber-700">O(log n) Stack</span>
+                </div>
+                <div id="metricTimeRecursive" class="text-xl font-extrabold text-amber-600 font-mono">0.000 ms</div>
+                <p id="metricSingleRecursive" class="text-xs text-slate-500 mt-1">Rata-rata: 0.00 µs / pencarian</p>
+            </div>
+
+            <!-- Metrik 4: Perbandingan Kecepatan -->
+            <div class="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm">
+                <div class="flex items-center justify-between mb-2">
+                    <span class="text-xs font-semibold text-slate-500">Analisis Efisiensi</span>
+                    <div class="p-1.5 rounded-lg bg-purple-100 text-purple-700">
+                        <i data-lucide="gauge" class="w-4 h-4"></i>
+                    </div>
+                </div>
+                <div id="metricWinner" class="text-lg font-extrabold text-slate-900">Iteratif Lebih Cepat</div>
+                <p id="metricSpeedup" class="text-xs text-slate-500 mt-1">Tanpa overhead pemanggilan fungsi</p>
+            </div>
+        </div>
+
+        <!-- Section 2.5: Tabel Perbandingan Running Time Iteratif vs Rekursif (Lintas Input Size) -->
+        <section class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-4">
+                <div class="flex items-center gap-2.5">
+                    <div class="p-2 rounded-xl bg-blue-50 text-blue-700">
+                        <i data-lucide="table-2" class="w-5 h-5"></i>
+                    </div>
+                    <div>
+                        <h2 class="font-bold text-slate-800 text-sm sm:text-base">Tabel Perbandingan Running Time: Iteratif vs. Rekursif</h2>
+                        <p class="text-xs text-slate-500">Hasil benchmark lintas ukuran input (<code class="font-mono">100, 1.000, 10.000, 100.000</code> + input size aktif) untuk 10.000x pencarian</p>
+                    </div>
+                </div>
+                <div class="flex items-center gap-2">
+                    <span id="tableBenchmarkModeBadge" class="text-xs font-semibold px-2.5 py-1 rounded-lg bg-amber-50 text-amber-800 border border-amber-200">
+                        Mode: Keduanya
+                    </span>
+                    <button onclick="runFullScalabilityBenchmark()" class="text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-white px-3 py-1.5 rounded-lg transition flex items-center gap-1.5">
+                        <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>
+                        <span>Hitung Ulang Tabel</span>
+                    </button>
+                </div>
+            </div>
+
+            <div class="overflow-x-auto border border-slate-200 rounded-xl">
+                <table class="w-full text-left border-collapse text-xs">
+                    <thead class="bg-amazon-dark text-white">
+                        <tr>
+                            <th class="py-3 px-3.5 font-semibold">Input Size (N)</th>
+                            <th class="py-3 px-3 font-semibold text-center">Maks Langkah Teoretis ⌈log₂ N⌉</th>
+                            <th class="py-3 px-3 font-semibold text-center">Langkah Aktual</th>
+                            <th class="py-3 px-3.5 font-semibold text-right text-blue-300">Running Time Iteratif (ms / µs)</th>
+                            <th class="py-3 px-3.5 font-semibold text-right text-amber-300">Running Time Rekursif (ms / µs)</th>
+                            <th class="py-3 px-3.5 font-semibold">Perbandingan & Metode Lebih Cepat</th>
+                        </tr>
+                    </thead>
+                    <tbody id="benchmarkComparisonTableBody" class="divide-y divide-slate-100">
+                        <!-- Diisi secara dinamis oleh JavaScript -->
+                    </tbody>
+                </table>
+            </div>
+        </section>
+
+        <!-- Section 3: Grafik Visualisasi Running Time & Skalabilitas -->
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+            <!-- Grafik 1: Perbandingan Langsung Running Time (Bar Chart) -->
+            <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5">
+                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-4">
+                    <div>
+                        <h3 class="font-bold text-slate-800 text-sm sm:text-base">Grafik 1: Perbandingan Running Time (10.000x Pencarian)</h3>
+                        <p class="text-xs text-slate-500">Total waktu eksekusi dalam milidetik (ms) — Semakin rendah semakin cepat</p>
+                    </div>
+                    <span class="text-xs font-mono bg-slate-100 px-2.5 py-1 rounded-lg text-slate-700 self-start">N = <span id="chart1N">10.000</span></span>
+                </div>
+                <div class="relative h-64 w-full">
+                    <canvas id="comparisonChart"></canvas>
+                </div>
+            </div>
+
+            <!-- Grafik 2: Kurva Skalabilitas O(log n) (Line Chart) -->
+            <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5">
+                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-4">
+                    <div>
+                        <h3 class="font-bold text-slate-800 text-sm sm:text-base">Grafik 2: Kurva Skalabilitas Empiris O(log n)</h3>
+                        <p class="text-xs text-slate-500">Pertumbuhan waktu eksekusi terhadap ukuran dataset (100, 1.000, 10.000, 100.000)</p>
+                    </div>
+                    <button onclick="runFullScalabilityBenchmark()" class="text-xs font-semibold bg-amber-100 hover:bg-amber-200 text-amber-900 px-2.5 py-1 rounded-lg transition self-start flex items-center gap-1">
+                        <i data-lucide="refresh-cw" class="w-3 h-3"></i> Uji Ulang Kurva
+                    </button>
+                </div>
+                <div class="relative h-64 w-full">
+                    <canvas id="scalabilityChart"></canvas>
+                </div>
+            </div>
+        </div>
+
+        <!-- Section 4: Detail Paket Ditemukan & Jejak Langkah Binary Search -->
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+            
+            <!-- Jejak Langkah Algoritma (Step-by-Step Trace) -->
+            <div class="lg:col-span-5 bg-white rounded-2xl shadow-sm border border-slate-200 p-5 flex flex-col">
+                <div class="flex items-center justify-between mb-2">
+                    <div>
+                        <h3 class="font-bold text-slate-800 text-sm sm:text-base">Jejak Langkah Pencarian (Trace Awal → Hasil)</h3>
+                        <p class="text-xs text-slate-500">Menampilkan penyempitan ruang <code class="font-mono text-amber-700">low..mid..high</code> di tiap langkah</p>
+                    </div>
+                    <span id="traceStepBadge" class="text-xs font-bold px-2.5 py-1 rounded-full bg-slate-100 text-slate-700">0 Langkah</span>
+                </div>
+
+                <!-- Ringkasan Alur Trace Awal hingga Hasil -->
+                <div id="traceSummaryBox" class="mb-3 p-2.5 rounded-xl bg-slate-50 border border-slate-200 text-[11px] text-slate-700 leading-relaxed">
+                    Memulai dari <code class="font-mono font-semibold">low = 0</code> hingga <code class="font-mono font-semibold">high = N - 1</code>.
+                </div>
+
+                <div class="overflow-y-auto max-h-96 border border-slate-200 rounded-xl">
+                    <table class="w-full text-left border-collapse text-xs">
+                        <thead class="bg-slate-100 text-slate-600 sticky top-0 z-10">
+                            <tr>
+                                <th class="py-2 px-2.5 font-semibold">Step</th>
+                                <th class="py-2 px-2 font-semibold font-mono">low</th>
+                                <th class="py-2 px-2 font-semibold font-mono text-amber-700">mid</th>
+                                <th class="py-2 px-2 font-semibold font-mono">high</th>
+                                <th class="py-2 px-2.5 font-semibold">Nilai arr[mid]</th>
+                                <th class="py-2 px-2.5 font-semibold">Aksi & Ruang Aktif</th>
+                            </tr>
+                        </thead>
+                        <tbody id="traceTableBody" class="divide-y divide-slate-100 font-mono">
+                            <!-- Diisi oleh JS -->
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <!-- Tabel Data Pengiriman Amazon (Seluruh Data Terurut 0 sampai N-1) -->
+            <div class="lg:col-span-7 bg-white rounded-2xl shadow-sm border border-slate-200 p-5 flex flex-col">
+                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-3">
+                    <div>
+                        <h3 class="font-bold text-slate-800 text-sm sm:text-base">Seluruh Data Pengiriman Terurut (Index 0 s/d <span id="tableMaxIndexLabel">9.999</span>)</h3>
+                        <p class="text-xs text-slate-500">Akses penuh seluruh data terurut — telusuri halaman atau lompat ke indeks mana pun</p>
+                    </div>
+                    <span id="sortedColumnIndicator" class="text-xs font-semibold px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200 self-start">
+                        Diurutkan: Delivery_Time (ASC)
+                    </span>
+                </div>
+
+                <!-- Bar Navigasi Cepat & Lompat ke Index -->
+                <div class="bg-slate-50 border border-slate-200 rounded-xl p-2.5 mb-3 flex flex-wrap items-center justify-between gap-2 text-xs">
+                    <div class="flex flex-wrap items-center gap-1.5">
+                        <span class="font-semibold text-slate-600">Lompat ke Index:</span>
+                        <input type="number" id="jumpIndexInput" min="0" placeholder="mis. 0, 4999..." 
+                            onkeydown="if(event.key==='Enter') jumpToInputIndex()"
+                            class="w-28 px-2.5 py-1 font-mono bg-white border border-slate-300 rounded-lg focus:ring-2 focus:ring-amazon-orange outline-none">
+                        <button onclick="jumpToInputIndex()" class="px-2.5 py-1 bg-slate-800 hover:bg-slate-700 text-white font-semibold rounded-lg transition">
+                            Buka
+                        </button>
+                    </div>
+                    <div class="flex flex-wrap items-center gap-1.5">
+                        <button onclick="jumpToFirstMid()" id="btnJumpMid1" class="px-2.5 py-1 bg-amber-100 hover:bg-amber-200 text-amber-900 font-semibold rounded-lg border border-amber-300 transition">
+                            Ke Mid #1 (4999)
+                        </button>
+                        <button onclick="jumpToTargetResult()" id="btnJumpTarget" class="px-2.5 py-1 bg-emerald-100 hover:bg-emerald-200 text-emerald-900 font-semibold rounded-lg border border-emerald-300 transition">
+                            Ke Hasil Target
+                        </button>
+                    </div>
+                </div>
+
+                <div id="dataTableContainer" class="overflow-x-auto overflow-y-auto max-h-80 border border-slate-200 rounded-xl scroll-smooth">
+                    <table class="w-full text-left border-collapse text-xs">
+                        <thead class="bg-amazon-dark text-white sticky top-0 z-10">
+                            <tr>
+                                <th class="py-2.5 px-3 font-semibold">Index</th>
+                                <th class="py-2.5 px-3 font-semibold">Order_ID</th>
+                                <th class="py-2.5 px-3 font-semibold">Kategori</th>
+                                <th class="py-2.5 px-3 font-semibold">Kendaraan</th>
+                                <th class="py-2.5 px-3 font-semibold">Cuaca / Lalu Lintas</th>
+                                <th class="py-2.5 px-3 font-semibold text-right">Jarak (km)</th>
+                                <th class="py-2.5 px-3 font-semibold text-right">Waktu (mnt)</th>
+                            </tr>
+                        </thead>
+                        <tbody id="dataTableBody" class="divide-y divide-slate-100">
+                            <!-- Diisi oleh JS -->
+                        </tbody>
+                    </table>
+                </div>
+
+                <!-- Kontrol Pagination Lengkap -->
+                <div class="mt-3 pt-2.5 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2 text-xs">
+                    <div class="flex items-center gap-2 text-slate-600">
+                        <span id="paginationRangeInfo" class="font-mono font-medium">Index 0 – 49 dari 10.000</span>
+                        <select id="rowsPerPageSelect" onchange="changeRowsPerPage()" class="bg-white border border-slate-300 rounded-lg px-2 py-1 font-medium text-slate-700 outline-none">
+                            <option value="25">25 / hal</option>
+                            <option value="50" selected>50 / hal</option>
+                            <option value="100">100 / hal</option>
+                        </select>
+                    </div>
+                    <div class="flex items-center gap-1">
+                        <button onclick="goToPage(1)" id="btnPageFirst" class="px-2 py-1 rounded-lg border border-slate-200 hover:bg-slate-100 disabled:opacity-40 font-medium transition">Awal (0)</button>
+                        <button onclick="goToPage(currentPage - 1)" id="btnPagePrev" class="px-2.5 py-1 rounded-lg border border-slate-200 hover:bg-slate-100 disabled:opacity-40 font-medium transition">Prev</button>
+                        <span id="paginationPageIndicator" class="px-2.5 py-1 font-mono font-semibold text-slate-800 bg-slate-100 rounded-lg">Hal 1 / 200</span>
+                        <button onclick="goToPage(currentPage + 1)" id="btnPageNext" class="px-2.5 py-1 rounded-lg border border-slate-200 hover:bg-slate-100 disabled:opacity-40 font-medium transition">Next</button>
+                        <button onclick="goToPage(totalPages)" id="btnPageLast" class="px-2 py-1 rounded-lg border border-slate-200 hover:bg-slate-100 disabled:opacity-40 font-medium transition">Akhir</button>
+                    </div>
+                </div>
+            </div>
+
+        </div>
+
+    </main>
+
+    <!-- Modal Source Code Python & JavaScript -->
+    <div id="codeModal" class="hidden fixed inset-0 z-50 bg-slate-900/70 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="bg-white rounded-2xl max-w-4xl w-full max-h-[90vh] flex flex-col shadow-2xl border border-slate-200 overflow-hidden fade-in">
+            <div class="bg-amazon-dark text-white px-5 py-4 flex items-center justify-between">
+                <div class="flex items-center gap-2">
+                    <i data-lucide="file-code-2" class="w-5 h-5 text-amazon-orange"></i>
+                    <h3 class="font-bold text-base">Implementasi Kode Binary Search (Iteratif vs. Rekursif)</h3>
+                </div>
+                <button onclick="toggleCodeModal()" class="text-slate-400 hover:text-white p-1 rounded-lg transition">
+                    <i data-lucide="x" class="w-5 h-5"></i>
+                </button>
+            </div>
+            
+            <div class="p-5 overflow-y-auto space-y-4 bg-slate-50">
+                <p class="text-xs text-slate-600 leading-relaxed">
+                    Berikut adalah kode algoritma <strong>Binary Search Iteratif</strong> dan <strong>Binary Search Rekursif</strong> yang digunakan untuk mencari objek pengiriman berdasarkan kunci yang dipilih (<code class="bg-slate-200 px-1 rounded">Delivery_Time</code> atau <code class="bg-slate-200 px-1 rounded">Distance_km</code>).
+                </p>
+
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <!-- Kode Iteratif -->
+                    <div class="bg-slate-900 text-slate-100 rounded-xl p-4 overflow-x-auto">
+                        <div class="flex items-center justify-between mb-2 pb-2 border-b border-slate-700">
+                            <span class="text-xs font-bold text-blue-400">1. Binary Search Iteratif (Python / JS)</span>
+                            <span class="text-[10px] bg-blue-950 text-blue-300 px-2 py-0.5 rounded">Space: O(1)</span>
+                        </div>
+<pre class="font-mono text-[11px] leading-relaxed text-slate-200"><code># Versi Python
+def binary_search_iteratif(data, target, key):
+    low = 0
+    high = len(data) - 1
+
+    while low <= high:
+        mid = low + (high - low) // 2
+        val = data[mid][key]
+
+        if val == target:
+            return mid
+        elif val < target:
+            low = mid + 1
+        else:
+            high = mid - 1
+
+    return -1</code></pre>
+                    </div>
+
+                    <!-- Kode Rekursif -->
+                    <div class="bg-slate-900 text-slate-100 rounded-xl p-4 overflow-x-auto">
+                        <div class="flex items-center justify-between mb-2 pb-2 border-b border-slate-700">
+                            <span class="text-xs font-bold text-amber-400">2. Binary Search Rekursif (Python / JS)</span>
+                            <span class="text-[10px] bg-amber-950 text-amber-300 px-2 py-0.5 rounded">Space: O(log n)</span>
+                        </div>
+<pre class="font-mono text-[11px] leading-relaxed text-slate-200"><code># Versi Python
+def binary_search_rekursif(data, target, key, low, high):
+    if low > high:
+        return -1
+
+    mid = low + (high - low) // 2
+    val = data[mid][key]
+
+    if val == target:
+        return mid
+    elif val < target:
+        return binary_search_rekursif(
+            data, target, key, mid + 1, high)
+    else:
+        return binary_search_rekursif(
+            data, target, key, low, mid - 1)</code></pre>
+                    </div>
+                </div>
+            </div>
+
+            <div class="bg-white px-5 py-3 border-t border-slate-200 flex justify-end">
+                <button onclick="toggleCodeModal()" class="px-4 py-2 bg-amazon-dark text-white text-xs font-semibold rounded-xl hover:bg-slate-800 transition">
+                    Tutup Jendela Kode
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- JavaScript Logic: Dataset Generator, Haversine, Binary Search, Benchmark & Charts -->
+    <script>
+        // =========================================================================
+        // 1. STATE GLOBAL & KONSTANTA SKEMA KAGGLE AMAZON DELIVERY DATASET
+        // =========================================================================
+        let rawDataset = [];
+        let sortedDataset = [];
+        let currentCriteria = 'Delivery_Time'; // 'Delivery_Time' atau 'Distance_km'
+        let currentAlgorithmMode = 'both'; // 'iterative', 'recursive', atau 'both'
+        let comparisonChartInstance = null;
+        let scalabilityChartInstance = null;
+
+        // State Pagination & Sorotan Baris
+        let currentPage = 1;
+        let rowsPerPage = 50;
+        let totalPages = 1;
+        let lastFoundIndex = -1;
+        let lastFirstMidIndex = -1;
+        let highlightedIndex = -1;
+
+        const CATEGORIES = ['Electronics', 'Clothing', 'Books', 'Toys', 'Cosmetics', 'Home', 'Sports', 'Grocery', 'Jewelry', 'Shoes'];
+        const VEHICLES = ['motorcycle', 'scooter', 'van', 'bicycle'];
+        const WEATHERS = ['Sunny', 'Stormy', 'Sandstorms', 'Cloudy', 'Fog', 'Windy'];
+        const TRAFFICS = ['Low', 'Medium', 'High', 'Jam'];
+
+        // =========================================================================
+        // 2. FUNGSI UTILITAS JARAK HAVERSINE & TOAST NOTIFICATION
+        // =========================================================================
+        function calculateHaversineKm(lat1, lon1, lat2, lon2) {
+            const R = 6371.0; // Radius bumi dalam km
+            const toRad = deg => (deg * Math.PI) / 180.0;
+            const dLat = toRad(lat2 - lat1);
+            const dLon = toRad(lon2 - lon1);
+            const a = Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+                      Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) *
+                      Math.sin(dLon / 2) * Math.sin(dLon / 2);
+            const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+            return Math.round(R * c * 100) / 100;
+        }
+
+        function showToast(message, isError = false) {
+            const banner = document.getElementById('toastBanner');
+            const msgEl = document.getElementById('toastMessage');
+            const iconEl = document.getElementById('toastIcon');
+            if (!banner || !msgEl) return;
+
+            msgEl.textContent = message;
+            if (iconEl) {
+                iconEl.setAttribute('data-lucide', isError ? 'alert-circle' : 'check-circle-2');
+                iconEl.className = isError ? 'w-5 h-5 text-rose-400 shrink-0' : 'w-5 h-5 text-emerald-400 shrink-0';
+                lucide.createIcons();
+            }
+
+            banner.classList.remove('hidden');
+            clearTimeout(window._toastTimer);
+            window._toastTimer = setTimeout(() => {
+                banner.classList.add('hidden');
+            }, 3500);
+        }
+
+        function toggleCodeModal() {
+            const modal = document.getElementById('codeModal');
+            if (modal) modal.classList.toggle('hidden');
+        }
+
+        function toggleWorkflowSection() {
+            const content = document.getElementById('workflowContent');
+            const textEl = document.getElementById('textToggleWorkflow');
+            const iconEl = document.getElementById('iconToggleWorkflow');
+            if (!content) return;
+
+            const isHidden = content.classList.toggle('hidden');
+            if (textEl) textEl.textContent = isHidden ? 'Tampilkan Alur' : 'Sembunyikan Alur';
+            if (iconEl) {
+                iconEl.setAttribute('data-lucide', isHidden ? 'chevron-down' : 'chevron-up');
+                lucide.createIcons();
+            }
+        }
+
+        // =========================================================================
+        // 3. GENERATOR DATASET REALISTIS SESUAI SKEMA KAGGLE AMAZON DELIVERY
+        // =========================================================================
+        function setAlgorithmMode(mode) {
+            currentAlgorithmMode = mode;
+
+            document.querySelectorAll('.mode-btn').forEach(btn => {
+                btn.className = 'mode-btn flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl border border-slate-200 hover:border-slate-300 bg-white text-slate-700 text-xs font-semibold transition';
+            });
+
+            const activeBtn = document.getElementById(`mode-${mode}`);
+            if (activeBtn) {
+                if (mode === 'iterative') {
+                    activeBtn.className = 'mode-btn flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl border-2 border-blue-600 bg-blue-50 text-blue-900 text-xs font-bold transition';
+                } else if (mode === 'recursive') {
+                    activeBtn.className = 'mode-btn flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl border-2 border-amber-500 bg-amber-50 text-amber-950 text-xs font-bold transition';
+                } else {
+                    activeBtn.className = 'mode-btn flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl border-2 border-amazon-orange bg-amber-50 text-amber-950 text-xs font-bold transition';
+                }
+            }
+
+            const btnText = document.getElementById('btnExecuteMainText');
+            const badgeEl = document.getElementById('tableBenchmarkModeBadge');
+            if (mode === 'iterative') {
+                if (btnText) btnText.textContent = 'Jalankan Binary Search Iteratif & Hitung Running Time';
+                if (badgeEl) badgeEl.textContent = 'Mode Aktif: Iteratif';
+            } else if (mode === 'recursive') {
+                if (btnText) btnText.textContent = 'Jalankan Binary Search Rekursif & Hitung Running Time';
+                if (badgeEl) badgeEl.textContent = 'Mode Aktif: Rekursif';
+            } else {
+                if (btnText) btnText.textContent = 'Jalankan Binary Search (Iteratif vs. Rekursif) & Hitung Running Time';
+                if (badgeEl) badgeEl.textContent = 'Mode Aktif: Keduanya (Iteratif vs Rekursif)';
+            }
+
+            if (sortedDataset.length > 0) {
+                executeSearchAndBenchmark();
+                runFullScalabilityBenchmark();
+            }
+        }
+
+        function generateDataset(size) {
+            // Update tampilan tombol ukuran aktif
+            document.querySelectorAll('.size-btn').forEach(btn => {
+                btn.className = 'size-btn py-2 px-2 text-xs font-semibold rounded-xl border border-slate-200 hover:border-amber-500 hover:bg-amber-50 transition';
+            });
+            const activeBtn = document.getElementById(`btn-size-${size}`);
+            if (activeBtn) {
+                activeBtn.className = 'size-btn py-2 px-2 text-xs font-semibold rounded-xl border-2 border-amber-500 bg-amber-50 text-amber-900 transition';
+            }
+            const customInput = document.getElementById('customSizeInput');
+            if (customInput) customInput.value = size;
+
+            document.getElementById('datasetSourceBadge').textContent = `Input Size: ${size.toLocaleString('id-ID')}`;
+            document.getElementById('datasetSourceBadge').className = 'text-xs font-medium px-2.5 py-1 rounded-full bg-blue-50 text-blue-700 border border-blue-200';
+            document.getElementById('csvFileName').textContent = 'Pilih file CSV dari komputer Anda...';
+
+            const data = new Array(size);
+            for (let i = 0; i < size; i++) {
+                // Koordinat realistis area perkotaan India (sesuai dataset Kaggle Amazon Delivery)
+                const storeLat = 12.90 + Math.random() * 15.70;
+                const storeLon = 72.80 + Math.random() * 15.60;
+                const deltaLat = (Math.random() * 0.24) - 0.12;
+                const deltaLon = (Math.random() * 0.24) - 0.12;
+                const dropLat = storeLat + deltaLat;
+                const dropLon = storeLon + deltaLon;
+
+                const distKm = Math.max(0.5, calculateHaversineKm(storeLat, storeLon, dropLat, dropLon));
+                const weather = WEATHERS[Math.floor(Math.random() * WEATHERS.length)];
+                const traffic = TRAFFICS[Math.floor(Math.random() * TRAFFICS.length)];
+                const vehicle = VEHICLES[Math.floor(Math.random() * VEHICLES.length)];
+                const category = CATEGORIES[Math.floor(Math.random() * CATEGORIES.length)];
+
+                // Simulasi korelasi waktu pengiriman (10 s/d 270 menit) berdasarkan jarak, cuaca & lalu lintas
+                let baseTime = 15 + distKm * 3.8;
+                if (traffic === 'Jam') baseTime += 35;
+                else if (traffic === 'High') baseTime += 22;
+                else if (traffic === 'Medium') baseTime += 10;
+
+                if (weather === 'Stormy' || weather === 'Sandstorms') baseTime += 20;
+                else if (weather === 'Fog' || weather === 'Windy') baseTime += 10;
+
+                const noise = (Math.random() * 24) - 12;
+                const deliveryTime = Math.max(10, Math.min(270, Math.round(baseTime + noise)));
+
+                data[i] = {
+                    Order_ID: `AMZ-${String(100001 + i).padStart(6, '0')}`,
+                    Category: category,
+                    Vehicle: vehicle,
+                    Weather: weather,
+                    Traffic: traffic,
+                    Distance_km: distKm,
+                    Delivery_Time: deliveryTime
+                };
+            }
+
+            rawDataset = data;
+            sortAndPrepareDataset();
+            pickRandomTarget();
+            executeSearchAndBenchmark();
+            runFullScalabilityBenchmark();
+            showToast(`Berhasil memuat input size N = ${size.toLocaleString('id-ID')} data paket pengiriman!`);
+        }
+
+        function applyCustomDatasetSize() {
+            const val = parseInt(document.getElementById('customSizeInput').value, 10);
+            if (isNaN(val) || val < 10 || val > 200000) {
+                showToast('Masukkan jumlah baris antara 10 hingga 200.000.', true);
+                return;
+            }
+            generateDataset(val);
+        }
+
+        // =========================================================================
+        // 4. PARSER UPLOAD FILE CSV ASLI DARI KAGGLE (amazon_delivery.csv)
+        // =========================================================================
+        function handleCSVUpload(event) {
+            const file = event.target.files[0];
+            if (!file) return;
+
+            document.getElementById('csvFileName').textContent = file.name;
+            const reader = new FileReader();
+
+            reader.onload = function(e) {
+                try {
+                    const text = e.target.result;
+                    const lines = text.split(/\r?\n/).filter(line => line.trim() !== '');
+                    if (lines.length < 2) {
+                        showToast('File CSV kosong atau format tidak valid.', true);
+                        return;
+                    }
+
+                    const headers = lines[0].split(',').map(h => h.trim().replace(/^"|"$/g, ''));
+                    const idxOrder = headers.findIndex(h => h.toLowerCase().includes('order_id'));
+                    const idxCat = headers.findIndex(h => h.toLowerCase().includes('category'));
+                    const idxVeh = headers.findIndex(h => h.toLowerCase().includes('vehicle'));
+                    const idxWea = headers.findIndex(h => h.toLowerCase().includes('weather'));
+                    const idxTraf = headers.findIndex(h => h.toLowerCase().includes('traffic'));
+                    const idxTime = headers.findIndex(h => h.toLowerCase().includes('delivery_time'));
+                    const idxStoreLat = headers.findIndex(h => h.toLowerCase().includes('store_latitude'));
+                    const idxStoreLon = headers.findIndex(h => h.toLowerCase().includes('store_longitude'));
+                    const idxDropLat = headers.findIndex(h => h.toLowerCase().includes('drop_latitude'));
+                    const idxDropLon = headers.findIndex(h => h.toLowerCase().includes('drop_longitude'));
+
+                    if (idxTime === -1) {
+                        showToast('Kolom Delivery_Time tidak ditemukan pada CSV.', true);
+                        return;
+                    }
+
+                    const parsed = [];
+                    for (let i = 1; i < lines.length; i++) {
+                        const cols = lines[i].split(',').map(c => c.trim().replace(/^"|"$/g, ''));
+                        const dTime = parseFloat(cols[idxTime]);
+                        if (isNaN(dTime)) continue;
+
+                        let distKm = 5.0;
+                        if (idxStoreLat !== -1 && idxStoreLon !== -1 && idxDropLat !== -1 && idxDropLon !== -1) {
+                            const sLat = parseFloat(cols[idxStoreLat]);
+                            const sLon = parseFloat(cols[idxStoreLon]);
+                            const dLat = parseFloat(cols[idxDropLat]);
+                            const dLon = parseFloat(cols[idxDropLon]);
+                            if (!isNaN(sLat) && !isNaN(sLon) && !isNaN(dLat) && !isNaN(dLon)) {
+                                distKm = Math.max(0.1, calculateHaversineKm(sLat, sLon, dLat, dLon));
+                            }
+                        }
+
+                        parsed.push({
+                            Order_ID: idxOrder !== -1 && cols[idxOrder] ? cols[idxOrder] : `CSV-${i}`,
+                            Category: idxCat !== -1 && cols[idxCat] ? cols[idxCat] : 'General',
+                            Vehicle: idxVeh !== -1 && cols[idxVeh] ? cols[idxVeh] : 'motorcycle',
+                            Weather: idxWea !== -1 && cols[idxWea] ? cols[idxWea] : 'Sunny',
+                            Traffic: idxTraf !== -1 && cols[idxTraf] ? cols[idxTraf] : 'Medium',
+                            Distance_km: distKm,
+                            Delivery_Time: Math.round(dTime)
+                        });
+                    }
+
+                    if (parsed.length === 0) {
+                        showToast('Tidak ada baris data valid yang dapat dibaca dari CSV.', true);
+                        return;
+                    }
+
+                    rawDataset = parsed;
+                    document.querySelectorAll('.size-btn').forEach(btn => {
+                        btn.className = 'size-btn py-2 px-2 text-xs font-semibold rounded-xl border border-slate-200 hover:border-amber-500 hover:bg-amber-50 transition';
+                    });
+                    document.getElementById('datasetSourceBadge').textContent = `CSV Kaggle (${parsed.length.toLocaleString('id-ID')} baris)`;
+                    document.getElementById('datasetSourceBadge').className = 'text-xs font-medium px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200';
+
+                    sortAndPrepareDataset();
+                    pickRandomTarget();
+                    executeSearchAndBenchmark();
+                    showToast(`Berhasil mengimpor ${parsed.length.toLocaleString('id-ID')} baris dari ${file.name}!`);
+                } catch (err) {
+                    console.error(err);
+                    showToast('Gagal memproses file CSV. Pastikan format sesuai.', true);
+                }
+            };
+            reader.readAsText(file);
+        }
+
+        // =========================================================================
+        // 5. PENGURUTAN DATA (PRASYARAT MUTLAK BINARY SEARCH)
+        // =========================================================================
+        function sortAndPrepareDataset() {
+            const t0 = performance.now();
+            sortedDataset = [...rawDataset].sort((a, b) => a[currentCriteria] - b[currentCriteria]);
+            const t1 = performance.now();
+            const sortDurationMs = (t1 - t0).toFixed(2);
+
+            const n = sortedDataset.length;
+            document.getElementById('statTotalRecords').textContent = n.toLocaleString('id-ID');
+            document.getElementById('statSortTime').textContent = `${sortDurationMs} ms`;
+            document.getElementById('chart1N').textContent = n.toLocaleString('id-ID');
+
+            const maxIdxEl = document.getElementById('tableMaxIndexLabel');
+            if (maxIdxEl) maxIdxEl.textContent = Math.max(0, n - 1).toLocaleString('id-ID');
+
+            const jumpInput = document.getElementById('jumpIndexInput');
+            if (jumpInput) jumpInput.max = Math.max(0, n - 1);
+
+            document.getElementById('sortedColumnIndicator').textContent = `Diurutkan: ${currentCriteria} (ASC)`;
+
+            if (n > 0) {
+                const minVal = sortedDataset[0][currentCriteria];
+                const maxVal = sortedDataset[n - 1][currentCriteria];
+                const unit = currentCriteria === 'Delivery_Time' ? 'menit' : 'km';
+                document.getElementById('rangeHint').textContent = `Rentang data: ${minVal} - ${maxVal} ${unit}`;
+            }
+        }
+
+        function setSearchCriteria(criteria) {
+            currentCriteria = criteria;
+
+            // Update styling tombol kriteria
+            document.querySelectorAll('.crit-btn').forEach(btn => {
+                btn.className = 'crit-btn flex items-center gap-3 p-3 rounded-xl border border-slate-200 hover:border-slate-300 bg-white text-left transition';
+                btn.querySelector('div:first-child').className = 'p-2 rounded-lg bg-slate-100 text-slate-700';
+            });
+
+            const activeBtn = document.getElementById(`crit-${criteria}`);
+            if (activeBtn) {
+                activeBtn.className = 'crit-btn flex items-center gap-3 p-3 rounded-xl border-2 border-amazon-orange bg-amber-50/70 text-left transition';
+                activeBtn.querySelector('div:first-child').className = 'p-2 rounded-lg bg-amazon-orange text-amazon-dark';
+            }
+
+            if (criteria === 'Delivery_Time') {
+                document.getElementById('targetInputLabel').textContent = 'Nilai Target Waktu Pengiriman (Menit):';
+                document.getElementById('unitBadge').textContent = 'menit';
+            } else {
+                document.getElementById('targetInputLabel').textContent = 'Nilai Target Jarak Tempuh (Kilometer):';
+                document.getElementById('unitBadge').textContent = 'km';
+            }
+
+            sortAndPrepareDataset();
+            pickRandomTarget();
+            executeSearchAndBenchmark();
+        }
+
+        function pickRandomTarget() {
+            if (sortedDataset.length === 0) return;
+            const randIdx = Math.floor(Math.random() * sortedDataset.length);
+            document.getElementById('targetInput').value = sortedDataset[randIdx][currentCriteria];
+        }
+
+        function pickMissingTarget() {
+            if (sortedDataset.length === 0) return;
+            const maxVal = sortedDataset[sortedDataset.length - 1][currentCriteria];
+            document.getElementById('targetInput').value = currentCriteria === 'Delivery_Time' ? maxVal + 50 : Math.round((maxVal + 25) * 100) / 100;
+            executeSearchAndBenchmark();
+        }
+
+        // =========================================================================
+        // 6. ALGORITMA BINARY SEARCH (ITERATIF & REKURSIF + TRACE)
+        // =========================================================================
+        function binarySearchIterative(arr, target, key) {
+            let low = 0;
+            let high = arr.length - 1;
+
+            while (low <= high) {
+                const mid = low + ((high - low) >> 1);
+                const val = arr[mid][key];
+
+                if (val === target) {
+                    return mid;
+                } else if (val < target) {
+                    low = mid + 1;
+                } else {
+                    high = mid - 1;
+                }
+            }
+            return -1;
+        }
+
+        function binarySearchRecursive(arr, target, key, low, high) {
+            if (low > high) {
+                return -1;
+            }
+
+            const mid = low + ((high - low) >> 1);
+            const val = arr[mid][key];
+
+            if (val === target) {
+                return mid;
+            } else if (val < target) {
+                return binarySearchRecursive(arr, target, key, mid + 1, high);
+            } else {
+                return binarySearchRecursive(arr, target, key, low, mid - 1);
+            }
+        }
+
+        function binarySearchWithTrace(arr, target, key) {
+            let low = 0;
+            let high = arr.length - 1;
+            const steps = [];
+            let stepCount = 0;
+
+            while (low <= high) {
+                stepCount++;
+                const mid = low + ((high - low) >> 1);
+                const val = arr[mid][key];
+
+                if (val === target) {
+                    steps.push({
+                        step: stepCount,
+                        low,
+                        mid,
+                        high,
+                        val,
+                        action: 'DITEMUKAN (==)',
+                        found: true
+                    });
+                    return { foundIndex: mid, steps };
+                } else if (val < target) {
+                    steps.push({
+                        step: stepCount,
+                        low,
+                        mid,
+                        high,
+                        val,
+                        action: 'Cari Kanan (low = mid + 1)',
+                        found: false
+                    });
+                    low = mid + 1;
+                } else {
+                    steps.push({
+                        step: stepCount,
+                        low,
+                        mid,
+                        high,
+                        val,
+                        action: 'Cari Kiri (high = mid - 1)',
+                        found: false
+                    });
+                    high = mid - 1;
+                }
+            }
+
+            return { foundIndex: -1, steps };
+        }
+
+        // =========================================================================
+        // 7. EKSEKUSI PENCARIAN, BENCHMARK RUNNING TIME & UPDATE UI
+        // =========================================================================
+        function executeSearchAndBenchmark() {
+            const n = sortedDataset.length;
+            if (n === 0) return;
+
+            const rawVal = parseFloat(document.getElementById('targetInput').value);
+            if (isNaN(rawVal)) {
+                showToast('Masukkan nilai angka target pencarian terlebih dahulu.', true);
+                return;
+            }
+            const target = currentCriteria === 'Delivery_Time' ? Math.round(rawVal) : Math.round(rawVal * 100) / 100;
+            document.getElementById('targetInput').value = target;
+
+            // 1. Jalankan trace langkah-demi-langkah
+            const { foundIndex, steps } = binarySearchWithTrace(sortedDataset, target, currentCriteria);
+
+            // 2. Warm-up JIT Engine agar pengukuran presisi
+            for (let w = 0; w < 200; w++) {
+                binarySearchIterative(sortedDataset, target, currentCriteria);
+                binarySearchRecursive(sortedDataset, target, currentCriteria, 0, n - 1);
+            }
+
+            // 3. Benchmark Iteratif (10.000 kali eksekusi)
+            const BENCHMARK_RUNS = 10000;
+            let sinkIter = 0;
+            const tIterStart = performance.now();
+            for (let r = 0; r < BENCHMARK_RUNS; r++) {
+                sinkIter += binarySearchIterative(sortedDataset, target, currentCriteria);
+            }
+            const tIterEnd = performance.now();
+            const timeIterMs = Math.max(0.001, tIterEnd - tIterStart);
+
+            // 4. Benchmark Rekursif (10.000 kali eksekusi)
+            let sinkRec = 0;
+            const tRecStart = performance.now();
+            for (let r = 0; r < BENCHMARK_RUNS; r++) {
+                sinkRec += binarySearchRecursive(sortedDataset, target, currentCriteria, 0, n - 1);
+            }
+            const tRecEnd = performance.now();
+            const timeRecMs = Math.max(0.001, tRecEnd - tRecStart);
+
+            // Mencegah dead-code elimination
+            if (sinkIter === -999999999 || sinkRec === -999999999) console.log(sinkIter, sinkRec);
+
+            // 5. Update Kartu Metrik UI sesuai mode algoritma terpilih
+            updateMetricsUI(foundIndex, steps.length, timeIterMs, timeRecMs, BENCHMARK_RUNS);
+
+            // 6. Simpan indeks hasil & mid pertama, lalu render Tabel Trace & Tabel Data Lengkap
+            lastFoundIndex = foundIndex;
+            lastFirstMidIndex = steps.length > 0 ? steps[0].mid : Math.floor((n - 1) / 2);
+            highlightedIndex = foundIndex !== -1 ? foundIndex : lastFirstMidIndex;
+
+            const btnMid1 = document.getElementById('btnJumpMid1');
+            if (btnMid1) btnMid1.textContent = `Ke Mid #1 (${lastFirstMidIndex})`;
+
+            const btnTarget = document.getElementById('btnJumpTarget');
+            if (btnTarget) {
+                btnTarget.disabled = foundIndex === -1;
+                btnTarget.className = foundIndex !== -1
+                    ? 'px-2.5 py-1 bg-emerald-100 hover:bg-emerald-200 text-emerald-900 font-semibold rounded-lg border border-emerald-300 transition'
+                    : 'px-2.5 py-1 bg-slate-100 text-slate-400 font-semibold rounded-lg border border-slate-200 cursor-not-allowed';
+            }
+
+            renderTraceTable(steps);
+            jumpToIndex(highlightedIndex, false);
+
+            // 6.5 Update Ringkasan Alur Kerja Dinamis
+            updateWorkflowVisuals(n, target, foundIndex, steps);
+
+            // 7. Update Grafik 1 (Bar Chart Perbandingan Langsung)
+            updateComparisonChart(timeIterMs, timeRecMs);
+        }
+
+        function updateMetricsUI(foundIndex, stepCount, timeIterMs, timeRecMs, runs) {
+            const statusEl = document.getElementById('metricStatus');
+            const indexEl = document.getElementById('metricIndex');
+            const iconBg = document.getElementById('iconStatusBg');
+            const iconEl = document.getElementById('iconStatus');
+
+            if (foundIndex !== -1) {
+                statusEl.textContent = 'Data Ditemukan';
+                statusEl.className = 'text-lg font-extrabold text-emerald-700';
+                indexEl.textContent = `Index ke-${foundIndex.toLocaleString('id-ID')} | ${stepCount} langkah`;
+                iconBg.className = 'p-1.5 rounded-lg bg-emerald-100 text-emerald-700';
+                iconEl.setAttribute('data-lucide', 'check-circle-2');
+            } else {
+                statusEl.textContent = 'Tidak Ditemukan';
+                statusEl.className = 'text-lg font-extrabold text-rose-600';
+                indexEl.textContent = `Return -1 | ${stepCount} langkah (Worst Case)`;
+                iconBg.className = 'p-1.5 rounded-lg bg-rose-100 text-rose-700';
+                iconEl.setAttribute('data-lucide', 'x-circle');
+            }
+            lucide.createIcons();
+
+            const singleIterUs = ((timeIterMs * 1000) / runs).toFixed(3);
+            const singleRecUs = ((timeRecMs * 1000) / runs).toFixed(3);
+
+            const cardIter = document.getElementById('cardMetricIterative');
+            const cardRec = document.getElementById('cardMetricRecursive');
+
+            if (currentAlgorithmMode === 'recursive') {
+                if (cardIter) cardIter.className = 'bg-slate-50 rounded-2xl p-4 border border-slate-200 opacity-55 relative overflow-hidden transition';
+                document.getElementById('metricTimeIterative').textContent = 'Tidak Dipilih';
+                document.getElementById('metricSingleIterative').textContent = 'Pilih Iteratif / Keduanya untuk ukur';
+            } else {
+                if (cardIter) cardIter.className = 'bg-white rounded-2xl p-4 border-2 border-blue-200 shadow-sm relative overflow-hidden transition';
+                document.getElementById('metricTimeIterative').textContent = `${timeIterMs.toFixed(3)} ms`;
+                document.getElementById('metricSingleIterative').textContent = `Rata-rata: ${singleIterUs} µs / pencarian`;
+            }
+
+            if (currentAlgorithmMode === 'iterative') {
+                if (cardRec) cardRec.className = 'bg-slate-50 rounded-2xl p-4 border border-slate-200 opacity-55 relative overflow-hidden transition';
+                document.getElementById('metricTimeRecursive').textContent = 'Tidak Dipilih';
+                document.getElementById('metricSingleRecursive').textContent = 'Pilih Rekursif / Keduanya untuk ukur';
+            } else {
+                if (cardRec) cardRec.className = 'bg-white rounded-2xl p-4 border-2 border-amber-200 shadow-sm relative overflow-hidden transition';
+                document.getElementById('metricTimeRecursive').textContent = `${timeRecMs.toFixed(3)} ms`;
+                document.getElementById('metricSingleRecursive').textContent = `Rata-rata: ${singleRecUs} µs / pencarian`;
+            }
+
+            const winnerEl = document.getElementById('metricWinner');
+            const speedupEl = document.getElementById('metricSpeedup');
+
+            if (currentAlgorithmMode === 'iterative') {
+                winnerEl.textContent = 'Mode: Iteratif';
+                winnerEl.className = 'text-lg font-extrabold text-blue-700';
+                speedupEl.textContent = `Kompleksitas ruang O(1) — tanpa call stack`;
+            } else if (currentAlgorithmMode === 'recursive') {
+                winnerEl.textContent = 'Mode: Rekursif';
+                winnerEl.className = 'text-lg font-extrabold text-amber-600';
+                speedupEl.textContent = `Kedalaman call stack: ${stepCount} frame O(log n)`;
+            } else if (timeIterMs <= timeRecMs) {
+                const ratio = (timeRecMs / timeIterMs).toFixed(2);
+                winnerEl.textContent = 'Iteratif Lebih Cepat';
+                winnerEl.className = 'text-lg font-extrabold text-blue-700';
+                speedupEl.textContent = `${ratio}x lebih cepat (tanpa call stack overhead)`;
+            } else {
+                const ratio = (timeIterMs / timeRecMs).toFixed(2);
+                winnerEl.textContent = 'Rekursif Setara / Cepat';
+                winnerEl.className = 'text-lg font-extrabold text-amber-600';
+                speedupEl.textContent = `${ratio}x (optimasi JIT V8 inline call)`;
+            }
+        }
+
+        function updateWorkflowVisuals(n, target, foundIndex, steps) {
+            const step1El = document.getElementById('wfStep1Stat');
+            const step2El = document.getElementById('wfStep2Stat');
+            const step3El = document.getElementById('wfStep3Stat');
+            const step4El = document.getElementById('wfStep4Stat');
+            const step5El = document.getElementById('wfStep5Stat');
+            const explainEl = document.getElementById('wfLiveExplanation');
+
+            if (step1El) step1El.textContent = `N = ${n.toLocaleString('id-ID')} baris`;
+            if (step2El) step2El.textContent = `Atribut: ${currentCriteria}`;
+            if (step3El) step3El.textContent = `Index: 0 s/d ${(n - 1).toLocaleString('id-ID')}`;
+
+            const firstMid = steps.length > 0 ? steps[0].mid : Math.floor((n - 1) / 2);
+            if (step4El) step4El.textContent = `Mid #1: ${firstMid.toLocaleString('id-ID')} (${steps.length} step)`;
+            if (step5El) {
+                step5El.textContent = foundIndex !== -1
+                    ? `Ketemu di index ${foundIndex.toLocaleString('id-ID')}`
+                    : 'Tidak ada (-1)';
+            }
+
+            // Sorot kondisi pointer yang paling dominan terjadi selama langkah pencarian
+            const condEqual = document.getElementById('condEqualBox');
+            const condLess = document.getElementById('condLessBox');
+            const condGreater = document.getElementById('condGreaterBox');
+            const baseClass = 'p-3 rounded-xl border border-slate-700 bg-slate-800/70 transition';
+
+            if (condEqual) condEqual.className = foundIndex !== -1 ? 'p-3 rounded-xl border-2 border-emerald-500 bg-emerald-950/40 transition' : baseClass;
+            if (condLess) condLess.className = steps.some(s => s.val < target) ? 'p-3 rounded-xl border border-blue-500/80 bg-blue-950/30 transition' : baseClass;
+            if (condGreater) condGreater.className = steps.some(s => s.val > target) ? 'p-3 rounded-xl border border-amber-500/80 bg-amber-950/30 transition' : baseClass;
+
+            if (explainEl && steps.length > 0) {
+                const firstStep = steps[0];
+                const unit = currentCriteria === 'Delivery_Time' ? 'menit' : 'km';
+                let arahPertama = '';
+                if (firstStep.val === target) {
+                    arahPertama = `langsung cocok dengan target <strong>${target} ${unit}</strong> pada langkah pertama!`;
+                } else if (firstStep.val < target) {
+                    arahPertama = `lebih kecil dari target <strong>${target} ${unit}</strong>, sehingga separuh kiri (<code class="font-mono text-amber-300">0..${firstStep.mid}</code>) langsung dibuang dan pencarian lanjut ke kanan.`;
+                } else {
+                    arahPertama = `lebih besar dari target <strong>${target} ${unit}</strong>, sehingga separuh kanan (<code class="font-mono text-amber-300">${firstStep.mid}..${n - 1}</code>) langsung dibuang dan pencarian lanjut ke kiri.`;
+                }
+
+                const hasilText = foundIndex !== -1
+                    ? `Target ditemukan pada <strong>index ke-${foundIndex.toLocaleString('id-ID')}</strong> dalam <strong>${steps.length} langkah</strong>. Anda dapat menelusuri seluruh ${n.toLocaleString('id-ID')} data terurut dari index 0 hingga ${n - 1} menggunakan navigasi tabel di bawah.`
+                    : `Target tidak ditemukan setelah <strong>${steps.length} langkah</strong> (<em>worst case</em>). Gunakan navigasi halaman di bawah untuk memeriksa seluruh isi data terurut dari index 0 hingga ${n - 1}.`;
+
+                explainEl.innerHTML = `
+                    <i data-lucide="info" class="w-4 h-4 text-amazon-orange shrink-0 mt-0.5"></i>
+                    <span>
+                        <strong>Analisis Pencarian Saat Ini:</strong> Dari total <strong>${n.toLocaleString('id-ID')}</strong> data terurut (index <code class="font-mono text-amber-300">0</code> s/d <code class="font-mono text-amber-300">${n - 1}</code>), Langkah #1 selalu mengecek titik tengah di <strong>index ${firstStep.mid}</strong> (bernilai <strong>${firstStep.val} ${unit}</strong>). Karena nilai tersebut ${arahPertama} ${hasilText}
+                    </span>
+                `;
+                lucide.createIcons();
+            }
+        }
+
+        // =========================================================================
+        // 8. RENDER TABEL JEJAK LANGKAH & SELURUH DATA PAKET (PAGINATION PENUH)
+        // =========================================================================
+        function renderTraceTable(steps) {
+            const tbody = document.getElementById('traceTableBody');
+            const summaryBox = document.getElementById('traceSummaryBox');
+            document.getElementById('traceStepBadge').textContent = `${steps.length} Langkah`;
+            tbody.innerHTML = '';
+
+            const n = sortedDataset.length;
+            if (summaryBox && steps.length > 0) {
+                const first = steps[0];
+                const last = steps[steps.length - 1];
+                const metodeLabel = currentAlgorithmMode === 'iterative' ? 'Iteratif (while loop)' : (currentAlgorithmMode === 'recursive' ? 'Rekursif (call stack)' : 'Iteratif & Rekursif');
+                summaryBox.innerHTML = last.found
+                    ? `<strong>Alur Trace (${metodeLabel}):</strong> Mulai di rentang <code class="font-mono">0..${n - 1}</code> (Step #1 cek <code class="font-mono text-amber-700">mid=${first.mid}</code>) → menyempit hingga ditemukan pada <strong>Step #${last.step}</strong> di <strong>index ${last.mid}</strong>.`
+                    : `<strong>Alur Trace (${metodeLabel}):</strong> Mulai di rentang <code class="font-mono">0..${n - 1}</code> (Step #1 cek <code class="font-mono text-amber-700">mid=${first.mid}</code>) → setelah <strong>${steps.length} langkah</strong> batas <code class="font-mono">low &gt; high</code>, data dinyatakan tidak ada.`;
+            }
+
+            steps.forEach(s => {
+                const leftPct = n > 1 ? Math.max(0, Math.min(100, (s.low / (n - 1)) * 100)) : 0;
+                const widthPct = n > 1 ? Math.max(2, ((s.high - s.low) / (n - 1)) * 100) : 100;
+                const midPct = n > 1 ? Math.max(0, Math.min(100, (s.mid / (n - 1)) * 100)) : 50;
+
+                const tr = document.createElement('tr');
+                tr.className = s.found 
+                    ? 'bg-emerald-50 font-semibold text-emerald-900 cursor-pointer hover:bg-emerald-100 transition' 
+                    : 'hover:bg-amber-50/70 text-slate-700 cursor-pointer transition';
+                tr.title = `Klik untuk melompat ke index ${s.mid} di tabel data terurut`;
+                tr.onclick = () => jumpToIndex(s.mid, true);
+                tr.innerHTML = `
+                    <td class="py-2 px-2.5">#${s.step}</td>
+                    <td class="py-2 px-2 text-slate-500">${s.low}</td>
+                    <td class="py-2 px-2 font-bold text-amber-700 underline decoration-amber-400">${s.mid}</td>
+                    <td class="py-2 px-2 text-slate-500">${s.high}</td>
+                    <td class="py-2 px-2.5 font-bold">${s.val}</td>
+                    <td class="py-2 px-2.5 text-[11px]">
+                        <div>${s.action}</div>
+                        <div class="w-full h-1.5 bg-slate-200 rounded-full mt-1 relative overflow-hidden">
+                            <div class="h-full ${s.found ? 'bg-emerald-500' : 'bg-blue-400'} rounded-full absolute" style="left:${leftPct}%; width:${widthPct}%;"></div>
+                            <div class="w-1 h-full bg-amber-600 absolute" style="left:${midPct}%;"></div>
+                        </div>
+                    </td>
+                `;
+                tbody.appendChild(tr);
+            });
+        }
+
+        function renderDataPage(scrollToHighlight = false) {
+            const tbody = document.getElementById('dataTableBody');
+            tbody.innerHTML = '';
+
+            const n = sortedDataset.length;
+            if (n === 0) return;
+
+            totalPages = Math.max(1, Math.ceil(n / rowsPerPage));
+            if (currentPage < 1) currentPage = 1;
+            if (currentPage > totalPages) currentPage = totalPages;
+
+            const startIdx = (currentPage - 1) * rowsPerPage;
+            const endIdx = Math.min(n - 1, startIdx + rowsPerPage - 1);
+
+            for (let i = startIdx; i <= endIdx; i++) {
+                const row = sortedDataset[i];
+                const isTarget = i === lastFoundIndex;
+                const isHighlighted = i === highlightedIndex;
+
+                const tr = document.createElement('tr');
+                tr.id = `data-row-${i}`;
+                if (isTarget) {
+                    tr.className = 'bg-amber-100/95 font-semibold text-slate-900 border-l-4 border-amazon-orange';
+                } else if (isHighlighted) {
+                    tr.className = 'bg-blue-50/90 font-semibold text-slate-900 border-l-4 border-blue-500';
+                } else {
+                    tr.className = 'hover:bg-slate-50 text-slate-700';
+                }
+
+                let badgeHtml = '';
+                if (isTarget) badgeHtml = '🎯';
+                else if (i === lastFirstMidIndex) badgeHtml = '<span class="text-[10px] bg-amber-200 text-amber-900 px-1.5 py-0.5 rounded font-sans">Mid #1</span>';
+                else if (isHighlighted) badgeHtml = '📍';
+
+                tr.innerHTML = `
+                    <td class="py-2 px-3 font-mono ${isTarget ? 'text-amber-800 font-bold' : (isHighlighted ? 'text-blue-700 font-bold' : 'text-slate-500')}">
+                        ${i.toLocaleString('id-ID')} ${badgeHtml}
+                    </td>
+                    <td class="py-2 px-3 font-mono font-medium">${row.Order_ID}</td>
+                    <td class="py-2 px-3">${row.Category}</td>
+                    <td class="py-2 px-3 capitalize">${row.Vehicle}</td>
+                    <td class="py-2 px-3">${row.Weather} / ${row.Traffic}</td>
+                    <td class="py-2 px-3 text-right font-mono ${currentCriteria === 'Distance_km' ? 'font-bold text-blue-700' : ''}">
+                        ${row.Distance_km.toFixed(2)}
+                    </td>
+                    <td class="py-2 px-3 text-right font-mono ${currentCriteria === 'Delivery_Time' ? 'font-bold text-emerald-700' : ''}">
+                        ${row.Delivery_Time}
+                    </td>
+                `;
+                tbody.appendChild(tr);
+            }
+
+            // Update info pagination & status tombol
+            document.getElementById('paginationRangeInfo').textContent = 
+                `Index ${startIdx.toLocaleString('id-ID')} – ${endIdx.toLocaleString('id-ID')} dari ${n.toLocaleString('id-ID')}`;
+            document.getElementById('paginationPageIndicator').textContent = 
+                `Hal ${currentPage.toLocaleString('id-ID')} / ${totalPages.toLocaleString('id-ID')}`;
+
+            document.getElementById('btnPageFirst').disabled = currentPage <= 1;
+            document.getElementById('btnPagePrev').disabled = currentPage <= 1;
+            document.getElementById('btnPageNext').disabled = currentPage >= totalPages;
+            document.getElementById('btnPageLast').disabled = currentPage >= totalPages;
+
+            if (scrollToHighlight && highlightedIndex >= startIdx && highlightedIndex <= endIdx) {
+                const targetRow = document.getElementById(`data-row-${highlightedIndex}`);
+                const container = document.getElementById('dataTableContainer');
+                if (targetRow && container) {
+                    container.scrollTop = Math.max(0, targetRow.offsetTop - 90);
+                }
+            }
+        }
+
+        function goToPage(page) {
+            currentPage = page;
+            renderDataPage(false);
+        }
+
+        function changeRowsPerPage() {
+            rowsPerPage = parseInt(document.getElementById('rowsPerPageSelect').value, 10) || 50;
+            if (highlightedIndex !== -1) {
+                currentPage = Math.floor(highlightedIndex / rowsPerPage) + 1;
+            } else {
+                currentPage = 1;
+            }
+            renderDataPage(true);
+        }
+
+        function jumpToIndex(idx, notify = false) {
+            const n = sortedDataset.length;
+            if (n === 0 || isNaN(idx) || idx < 0 || idx >= n) {
+                showToast(`Index harus berada di antara 0 dan ${(n - 1).toLocaleString('id-ID')}.`, true);
+                return;
+            }
+            highlightedIndex = idx;
+            currentPage = Math.floor(idx / rowsPerPage) + 1;
+            renderDataPage(true);
+            if (notify) {
+                const row = sortedDataset[idx];
+                const unit = currentCriteria === 'Delivery_Time' ? 'menit' : 'km';
+                showToast(`Menampilkan index ke-${idx.toLocaleString('id-ID')} (${row.Order_ID}: ${row[currentCriteria]} ${unit})`);
+            }
+        }
+
+        function jumpToInputIndex() {
+            const idx = parseInt(document.getElementById('jumpIndexInput').value, 10);
+            jumpToIndex(idx, true);
+        }
+
+        function jumpToFirstMid() {
+            if (lastFirstMidIndex !== -1) {
+                jumpToIndex(lastFirstMidIndex, true);
+            }
+        }
+
+        function jumpToTargetResult() {
+            if (lastFoundIndex !== -1) {
+                jumpToIndex(lastFoundIndex, true);
+            }
+        }
+
+        // =========================================================================
+        // 9. VISUALISASI GRAFIK CHART.JS (PERBANDINGAN & SKALABILITAS O(log n))
+        // =========================================================================
+        function updateComparisonChart(timeIterMs, timeRecMs) {
+            const ctx = document.getElementById('comparisonChart').getContext('2d');
+
+            if (comparisonChartInstance) {
+                comparisonChartInstance.destroy();
+            }
+
+            const labels = [];
+            const dataVals = [];
+            const bgColors = [];
+            const borderColors = [];
+
+            if (currentAlgorithmMode === 'iterative' || currentAlgorithmMode === 'both') {
+                labels.push('Binary Search Iteratif');
+                dataVals.push(Number(timeIterMs.toFixed(4)));
+                bgColors.push('rgba(37, 99, 235, 0.85)');
+                borderColors.push('rgb(29, 78, 216)');
+            }
+            if (currentAlgorithmMode === 'recursive' || currentAlgorithmMode === 'both') {
+                labels.push('Binary Search Rekursif');
+                dataVals.push(Number(timeRecMs.toFixed(4)));
+                bgColors.push('rgba(245, 158, 11, 0.85)');
+                borderColors.push('rgb(217, 119, 6)');
+            }
+
+            comparisonChartInstance = new Chart(ctx, {
+                type: 'bar',
+                data: {
+                    labels: labels,
+                    datasets: [{
+                        label: 'Total Waktu 10.000x Pencarian (ms)',
+                        data: dataVals,
+                        backgroundColor: bgColors,
+                        borderColor: borderColors,
+                        borderWidth: 2,
+                        borderRadius: 10,
+                        barThickness: 56
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: { display: false },
+                        tooltip: {
+                            callbacks: {
+                                label: ctx => ` ${ctx.parsed.y.toFixed(4)} ms (10.000x run)`
+                            }
+                        }
+                    },
+                    scales: {
+                        y: {
+                            beginAtZero: true,
+                            title: { display: true, text: 'Waktu Eksekusi (ms)', font: { size: 11, weight: 'bold' } },
+                            grid: { color: '#f1f5f9' }
+                        },
+                        x: {
+                            grid: { display: false }
+                        }
+                    }
+                }
+            });
+        }
+
+        function runFullScalabilityBenchmark() {
+            const baseSizes = [100, 1000, 10000, 100000];
+            const activeSize = sortedDataset.length > 0 ? sortedDataset.length : 10000;
+            const sizesSet = new Set(baseSizes);
+            sizesSet.add(activeSize);
+            const sizes = Array.from(sizesSet).sort((a, b) => a - b);
+
+            const iterTimes = [];
+            const recTimes = [];
+            const tableRowsData = [];
+            const RUNS = 10000;
+
+            sizes.forEach(sz => {
+                // Buat array dummy terurut berukuran sz
+                const arr = new Array(sz);
+                for (let i = 0; i < sz; i++) {
+                    arr[i] = { val: i * 2 };
+                }
+                const targetVal = arr[Math.floor(sz * 0.73)].val;
+                const { steps } = binarySearchWithTrace(arr, targetVal, 'val');
+                const theoreticalMax = Math.ceil(Math.log2(sz));
+
+                // Ukur Iteratif
+                const t0 = performance.now();
+                for (let r = 0; r < RUNS; r++) {
+                    binarySearchIterative(arr, targetVal, 'val');
+                }
+                const t1 = performance.now();
+                const iterMs = Math.max(0.001, t1 - t0);
+                iterTimes.push(Number(iterMs.toFixed(4)));
+
+                // Ukur Rekursif
+                const t2 = performance.now();
+                for (let r = 0; r < RUNS; r++) {
+                    binarySearchRecursive(arr, targetVal, 'val', 0, sz - 1);
+                }
+                const t3 = performance.now();
+                const recMs = Math.max(0.001, t3 - t2);
+                recTimes.push(Number(recMs.toFixed(4)));
+
+                tableRowsData.push({
+                    size: sz,
+                    isActive: sz === activeSize,
+                    theoreticalMax,
+                    actualSteps: steps.length,
+                    iterMs,
+                    iterUs: (iterMs * 1000) / RUNS,
+                    recMs,
+                    recUs: (recMs * 1000) / RUNS
+                });
+            });
+
+            renderBenchmarkComparisonTable(tableRowsData);
+
+            const datasets = [];
+            if (currentAlgorithmMode === 'iterative' || currentAlgorithmMode === 'both') {
+                datasets.push({
+                    label: 'Iteratif O(log n)',
+                    data: iterTimes,
+                    borderColor: 'rgb(37, 99, 235)',
+                    backgroundColor: 'rgba(37, 99, 235, 0.12)',
+                    borderWidth: 2.5,
+                    tension: 0.3,
+                    fill: true,
+                    pointRadius: 4
+                });
+            }
+            if (currentAlgorithmMode === 'recursive' || currentAlgorithmMode === 'both') {
+                datasets.push({
+                    label: 'Rekursif O(log n)',
+                    data: recTimes,
+                    borderColor: 'rgb(245, 158, 11)',
+                    backgroundColor: 'rgba(245, 158, 11, 0.12)',
+                    borderWidth: 2.5,
+                    tension: 0.3,
+                    fill: true,
+                    pointRadius: 4
+                });
+            }
+
+            const ctx = document.getElementById('scalabilityChart').getContext('2d');
+            if (scalabilityChartInstance) {
+                scalabilityChartInstance.destroy();
+            }
+
+            scalabilityChartInstance = new Chart(ctx, {
+                type: 'line',
+                data: {
+                    labels: sizes.map(s => s.toLocaleString('id-ID')),
+                    datasets: datasets
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: {
+                            position: 'top',
+                            labels: { boxWidth: 12, font: { size: 11 } }
+                        },
+                        tooltip: {
+                            callbacks: {
+                                label: ctx => ` ${ctx.dataset.label}: ${ctx.parsed.y.toFixed(4)} ms`
+                            }
+                        }
+                    },
+                    scales: {
+                        y: {
+                            beginAtZero: true,
+                            title: { display: true, text: 'Waktu 10.000x Pencarian (ms)', font: { size: 11, weight: 'bold' } },
+                            grid: { color: '#f1f5f9' }
+                        },
+                        x: {
+                            title: { display: true, text: 'Input Size (Jumlah Paket)', font: { size: 11, weight: 'bold' } },
+                            grid: { display: false }
+                        }
+                    }
+                }
+            });
+        }
+
+        function renderBenchmarkComparisonTable(rows) {
+            const tbody = document.getElementById('benchmarkComparisonTableBody');
+            if (!tbody) return;
+            tbody.innerHTML = '';
+
+            rows.forEach(r => {
+                const tr = document.createElement('tr');
+                tr.className = r.isActive
+                    ? 'bg-amber-50/90 font-semibold text-slate-900 border-l-4 border-amazon-orange'
+                    : 'hover:bg-slate-50 text-slate-700';
+
+                const iterFaster = r.iterMs <= r.recMs;
+                const ratio = iterFaster ? (r.recMs / r.iterMs).toFixed(2) : (r.iterMs / r.recMs).toFixed(2);
+                const winnerBadge = iterFaster
+                    ? `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-blue-100 text-blue-800">Iteratif (${ratio}x lebih cepat)</span>`
+                    : `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-amber-100 text-amber-800">Rekursif (${ratio}x)</span>`;
+
+                const iterCell = currentAlgorithmMode === 'recursive'
+                    ? `<span class="text-slate-400 italic text-[11px]">Tidak dipilih</span>`
+                    : `<span class="font-bold text-blue-700">${r.iterMs.toFixed(3)} ms</span> <span class="text-[11px] text-slate-500">(${r.iterUs.toFixed(3)} µs)</span>`;
+
+                const recCell = currentAlgorithmMode === 'iterative'
+                    ? `<span class="text-slate-400 italic text-[11px]">Tidak dipilih</span>`
+                    : `<span class="font-bold text-amber-700">${r.recMs.toFixed(3)} ms</span> <span class="text-[11px] text-slate-500">(${r.recUs.toFixed(3)} µs)</span>`;
+
+                tr.innerHTML = `
+                    <td class="py-2.5 px-3.5 font-mono">
+                        ${r.size.toLocaleString('id-ID')}
+                        ${r.isActive ? '<span class="ml-1.5 text-[10px] font-sans font-bold px-1.5 py-0.5 rounded bg-amazon-orange text-amazon-dark">Aktif</span>' : ''}
+                    </td>
+                    <td class="py-2.5 px-3 text-center font-mono text-slate-600">${r.theoreticalMax} langkah</td>
+                    <td class="py-2.5 px-3 text-center font-mono font-semibold text-emerald-700">${r.actualSteps} langkah</td>
+                    <td class="py-2.5 px-3.5 text-right font-mono">${iterCell}</td>
+                    <td class="py-2.5 px-3.5 text-right font-mono">${recCell}</td>
+                    <td class="py-2.5 px-3.5">${winnerBadge}</td>
+                `;
+                tbody.appendChild(tr);
+            });
+        }
+
+        // Inisialisasi aplikasi saat halaman selesai dimuat
+        window.onload = function() {
+            lucide.createIcons();
+            generateDataset(10000);
+        };
+    </script>
+</body>
+</html>
